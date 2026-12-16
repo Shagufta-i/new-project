@@ -438,10 +438,10 @@ function adapt(d){
  }
 }
 function roll(){return S.template==='custom'?rollCustom():rollPersonal()}
+function repickToday(){const t=key(new Date()),d=S.days[t];if(d&&!d.done.some(Boolean)){delete S.days[t];S.last=Object.keys(S.days).sort().pop()||'';const r=pick(t);if(r)S.days[t]=r,S.last=t;else if(d)S.days[t]=d,S.last=t}}
 function rollCustom(){
  const t=key(new Date());let ch=false;
  if(!S.start){S.start=t;ch=true;log('your binder was opened')}
- if(S.days[t]&&!S.days[t].done.some(Boolean)){const r=pick(t);if(r&&JSON.stringify(r.t)!==JSON.stringify(S.days[t].t)){S.days[t]=r;ch=true}}
  if(!S.days[t]){
   adapt(t);const r=pick(t);
   if(r){const L=S.last;
@@ -557,8 +557,8 @@ document.addEventListener('submit',e=>{
  e.preventDefault();if(cloud=='wait')return;
  if(e.target.id=='jf'){const d=e.target.dataset.date,a=[0,1,2].map(i=>$('#a'+i).value.trim());if(a.some(x=>!x))return alertLine(e.target,'answer all three, even in a few words.');S.journal[d]={q:S.qs.slice(),a};[0,1,2].forEach(i=>delete draft[d+i]);log(`answered the 3 questions for ${dname(d)}`);save();return render()}
  if(e.target.id=='qf'){S.qs=[0,1,2].map(i=>$('#q'+i).value.trim().toLowerCase()||S.qs[i]);log('journal questions changed');save();return render()}if(e.target.id=='pf'){const name=$('#pn').value.trim().slice(0,40),a=parseInt($('#pa').value,10);S.profile={name,age:a>0&&a<121?String(a):''};log('profile updated');save();render();if($('#pok'))$('#pok').textContent='saved.';return}
- if(e.target.classList.contains('cmf')){const f=e.target,g=+f.dataset.g,m=f.dataset.m;S.cg[g].months[m]={ms:f.elements.ms.value.trim().slice(0,80),a:[0,1,2].map(i=>({t:f.elements['t'+i].value.trim().slice(0,80),m:Math.min(120,Math.max(5,parseInt(f.elements['m'+i].value,10)||15))}))};openMonth=justSaved=m;log(`${S.names[g]}: planned ${mname(m)}`);roll();save();render();return}
- if(S.template==='custom'){let n=0;for(let g=0;g<5;g++){const old=S.names[g],name=$('#n'+g).value.trim().toLowerCase().slice(0,40),dl=$('#d'+g).value;if(name===old&&dl===S.dl[g])continue;n++;if(name!==old){S.names[g]=name;if(!name)S.cg[g]={months:{}};log(name?(old?`goal ${g+1} renamed: "${old}" to "${name}"`:`goal ${g+1} added: "${name}"`):`goal ${g+1} removed: "${old}"`)}if(dl!==S.dl[g]){S.dl[g]=dl;log(`${name||'goal '+(g+1)}: deadline set to ${mname(dl)}`)}}roll();save();render();if($('#ok'))$('#ok').textContent=n?'saved.':'nothing changed.';return}
+ if(e.target.classList.contains('cmf')){const f=e.target,g=+f.dataset.g,m=f.dataset.m;S.cg[g].months[m]={ms:f.elements.ms.value.trim().slice(0,80),a:[0,1,2].map(i=>({t:f.elements['t'+i].value.trim().slice(0,80),m:Math.min(120,Math.max(5,parseInt(f.elements['m'+i].value,10)||15))}))};openMonth=justSaved=m;log(`${S.names[g]}: planned ${mname(m)}`);repickToday();roll();save();render();return}
+ if(S.template==='custom'){let n=0;for(let g=0;g<5;g++){const old=S.names[g],name=$('#n'+g).value.trim().toLowerCase().slice(0,40),dl=$('#d'+g).value;if(name===old&&dl===S.dl[g])continue;n++;if(name!==old){S.names[g]=name;if(!name)S.cg[g]={months:{}};log(name?(old?`goal ${g+1} renamed: "${old}" to "${name}"`:`goal ${g+1} added: "${name}"`):`goal ${g+1} removed: "${old}"`)}if(dl!==S.dl[g]){S.dl[g]=dl;log(`${name||'goal '+(g+1)}: deadline set to ${mname(dl)}`)}}repickToday();roll();save();render();if($('#ok'))$('#ok').textContent=n?'saved.':'nothing changed.';return}
  const cur=mk(key(new Date()));let n=0;
  for(let g=0;g<5;g++){const old=S.names[g],name=$('#n'+g).value.trim().toLowerCase()||old,dl=$('#d'+g).value;
   if(name==old&&dl==S.dl[g])continue;n++;
