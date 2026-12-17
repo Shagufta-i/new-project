@@ -501,7 +501,7 @@ function roll(){
   }
   d=add(d,1)
  }
- {const o=S.days[t];if(o&&!o.done.some(Boolean)){const c=cardsFor(t),f=x=>JSON.stringify(x.map(y=>[y.g,y.q,y.f,y.min,y.e]));if(f(c)!==f(o.t)){repickToday();ch=true}}}
+ {const o=S.days[t];if(o){const c=cardsFor(t),f=x=>JSON.stringify(x.map(y=>[y.g,y.q,y.f,y.min,y.e]));if(f(c)!==f(o.t)){repickToday();ch=true}}}
  if(ch)save();return ch
 }
 function repickToday(){
