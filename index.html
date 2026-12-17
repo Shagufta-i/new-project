@@ -219,6 +219,12 @@ body{background-color:var(--bgbase)}body:before{background:var(--wash)}
 .count{font:italic 20px var(--corm);color:var(--ox);text-align:center;margin:6px 0}
 input[type=date]{color-scheme:inherit}
 @media(max-width:420px){.cmf .mini{grid-template-columns:1fr}}
+div.card.live{opacity:1}
+.card .doneb{display:block;width:100%;text-align:left;margin-top:10px;padding:9px 12px;border:1px dashed var(--c);border-radius:10px;font:italic 17px/1.3 var(--corm);color:var(--c);transition:.15s}
+.card .doneb:hover{background:color-mix(in srgb,var(--c) 14%,transparent)}
+.card.done .doneb{border-style:solid;border-color:var(--ox);color:var(--ox);opacity:1}
+.card.done .main{opacity:.6}
+.card .stamp{display:none}
 </style>
 </head>
 <body>
@@ -437,42 +443,38 @@ auth.onAuthStateChanged(user=>{authReady=true;accountStatus();connectUser(user);
 
 /* ---------- questions and daily cards ---------- */
 const DAILY=['a year is made of ordinary days. you only need to show up for today.','small and steady beats big and rare. one card at a time.','you do not need a perfect day, just a real one.','every minute you give to your goals is a vote for the person you want to be.','be kind to yourself today. progress is still progress when it is slow.','start before you feel ready. the feeling usually follows.','five honest minutes are worth more than an hour you keep postponing.','you chose these goals for a reason. remember it, then begin.','consistency is quiet. keep going.','rest is part of the plan. so is returning.','look how far a few small days can take you.','today is a fresh page.','done is better than perfect.','your future self is cheering for what you do today.'];
+const DONEMSG=['Nicely done.','That counts.','One more step taken.','Well done, keep it up.','Good, that is done.','You showed up.'];
 const dayNum=d=>Math.floor(date(d).getTime()/864e5);
 function activeGoals(d){
  const m=mk(d);
  return S.goals.filter(g=>g.name&&m<=g.dl).map(g=>({goal:g,mo:g.months[m]})).filter(a=>a.mo&&(a.mo.how||a.mo.ms)).map(a=>{a.min=Math.max(5,+a.mo.min||30);return a});
 }
+function chunks(s){
+ s=String(s||'').trim();if(!s)return[];
+ let p=s.split(/(?<=[.!?;])\s+|\n+/).map(x=>x.trim().replace(/[.;]+$/,'')).filter(Boolean);
+ p=p.flatMap(x=>x.length>110?x.split(/,\s+|\s+and\s+/).map(y=>y.trim()).filter(y=>y.length>12):[x]);
+ return p.length?p:[s]
+}
 function askQ(a,d,easy){
- const n=a.goal.name,m=a.min,how=clip(a.mo.how,110),ms=clip(a.mo.ms,90);
- const T=[
-  `what is the first small step you will take on ${n} in your ${m} minutes today?`,
-  how&&`your plan says: “${how}”. which part of it will you do today?`,
-  `how will you use your ${m} minutes on ${n}, and what will be finished by the end of them?`,
-  `what could get in the way of ${n} today, and how will you handle it?`,
-  ms&&`your goal for this month: “${ms}”. what one thing today moves you closer to it?`,
-  `when and where will you do your ${m} minutes for ${n}? decide now.`,
-  `picture finishing today's ${n} work. what will you be able to say you did?`,
-  how&&`which piece of “${how}” feels hardest right now, and what is a gentle way to begin it?`,
-  `what would a good, not perfect, version of today's ${n} look like?`,
-  `what did the last time you worked on ${n} teach you? use it today.`
- ].filter(Boolean);
- const q=T[(dayNum(d)+a.goal.id*3)%T.length];
- return easy?'just 5 minutes today. '+q:q
+ const n=clip(a.goal.name,40),m=a.min,k=dayNum(d)+a.goal.id*3,ch=chunks(a.mo.how);
+ const T=[`Spend ${m} minutes on ${n}.`,`Give ${n} your ${m} minutes today.`,`Set aside ${m} minutes for ${n}.`,`Work on ${n} for ${m} minutes.`,`Make steady progress on ${n}: ${m} minutes.`,`Show up for ${n} for ${m} minutes.`];
+ const q=T[k%T.length],f=ch.length?'Focus: '+clip(ch[k%ch.length],110):(a.mo.ms?'Aim this month: '+clip(a.mo.ms,90):'');
+ return easy?{q:`Just 5 minutes on ${n} today.`,f}:{q,f}
 }
 function reflectQ(a,d){
- const n=a.goal.name,how=clip(a.mo.how,90),ms=clip(a.mo.ms,80);
+ const n=clip(a.goal.name,40),ms=a.mo.ms&&a.mo.ms.length<=50?a.mo.ms.trim():'';
  const T=[
-  how&&`how did today's ${n} go? what did you actually do from “${how}”?`,
-  `which part of ${n} felt easiest today, and which part felt hard?`,
+  a.mo.how&&`how did today go for ${n}? what did you actually do from your plan?`,
+  `which part of ${n} felt easiest today, and which felt hard?`,
   `what will you change tomorrow for ${n}, based on today?`,
-  `did you give ${n} your ${a.min} minutes? what helped, or what got in the way?`,
+  `did you give ${n} your ${a.min} minutes? what helped or got in the way?`,
   `what is one thing about ${n} you are proud of today, however small?`,
-  ms&&`how close does today leave you to “${ms}”?`,
+  ms?`how close does today leave you to “${ms}”?`:a.mo.ms&&`how close does today leave you to this month's goal?`,
   `what did you learn about yourself while working on ${n}?`
  ].filter(Boolean);
  return T[(dayNum(d)+a.goal.id*2)%T.length]
 }
-function cardsFor(d){return activeGoals(d).map(a=>{const e=!!a.goal.ad.easy;return{g:a.goal.id,q:askQ(a,d,e),min:e?5:a.min,e}})}
+function cardsFor(d){return activeGoals(d).map(a=>{const e=!!a.goal.ad.easy,t=askQ(a,d,e);return{g:a.goal.id,q:t.q,f:t.f,min:e?5:a.min,e}})}
 const preview=d=>{const c=cardsFor(d);return c.length?{t:c,done:c.map(()=>false)}:null};
 const has=(r,g)=>r.t.some(c=>c.g==g),did=(r,g)=>r.t.some((c,i)=>c.g==g&&r.done[i]);
 const before=d=>Object.keys(S.days).filter(k=>k<d).sort();
@@ -499,6 +501,7 @@ function roll(){
   }
   d=add(d,1)
  }
+ {const o=S.days[t];if(o&&!o.done.some(Boolean)){const c=cardsFor(t),f=x=>JSON.stringify(x.map(y=>[y.g,y.q,y.f,y.min,y.e]));if(f(c)!==f(o.t)){repickToday();ch=true}}}
  if(ch)save();return ch
 }
 function repickToday(){
@@ -544,7 +547,7 @@ function cover(){
  }
  if(gs.length){
   h+=`<div class="grid">${spans(gs.length).map((sp,i)=>photo(gs[i],i,sp)).join('')}</div><ol class="list">${gs.map((g,i)=>`<li class="g${i%5}"><span class="n">${i+1}</span><span class="nm"><span class="script">${esc(g.name)}</span><span class="mono">by ${mname(g.dl)}</span></span><button class="pill" data-goal="${g.id}">plan</button></li>`).join('')}</ol>`;
-  if(S.setup>=3)h+=`<div class="panel"><h3>how this works</h3><ol class="how">${['every day you get one card for each goal. each card asks a different question about your own plan.','do your minutes, then tap the card to mark it done. finish every card to grow your streak.','plan one month at a time: open a goal, write what will be done by month-end, how you will do it, and your daily minutes.','answer a few evening questions in the journal to keep a record. tap any photo to add or change it. make the manager yours in the me tab.'].map((x,i)=>`<li><span class="bn">${i+1}</span><span>${x}</span></li>`).join('')}</ol></div>`
+  if(S.setup>=3)h+=`<div class="panel"><h3>how this works</h3><ol class="how">${['every day you get one task for each goal, with a focus taken from your own plan and the minutes you chose.','do the work, then tap mark as done on the task. finish every task to grow your streak.','plan one month at a time: open a goal, write what will be done by month-end, how you will do it, and your daily minutes.','the journal asks you a few questions each evening, one for each goal, to keep a record. tap any photo to add or change it. make the manager yours in the me tab.'].map((x,i)=>`<li><span class="bn">${i+1}</span><span>${x}</span></li>`).join('')}</ol></div>`
  }else if(S.setup>=1)h+=`<p class="center"><button class="btn" data-view="edit">add your first goal</button></p>`;
  return h
 }
@@ -562,12 +565,12 @@ function today(){
   if(day>=S.start&&named().length){const mp=missingPlan(day);if(mp.length)h+=`<p class="center mono">plan ${mname(mk(day))} for</p><div class="nudge">${mp.map(g=>`<button class="btn" data-goal="${g.id}">${esc(g.name)}</button>`).join('')}</div>`}
  }else{
   if(day==t)h+=`<div class="cheer"><p class="sub">${esc(cheer(t,r,st))}</p></div>`;
-  h+=r.t.map((c,i)=>{const g=gget(c.g),gi_=Math.max(0,gidx(c.g)),tag=open?'button':'div',name=g?g.name:'goal',done=r.done[i];return`<${tag} class="card g${gi_%5} b${(gi_+1)%5} ${done?'done':''}" ${open?`data-card="${i}" aria-pressed="${done}"`:''}><span class="mk-wrap">${mkIcon((S.prefs||{}).icon||'moon',done)}</span><span class="mono">${esc(name)} · ${c.min} min${c.e?' · easy':''}</span><span class="main">${esc(c.q)}</span>${done?'<span class="stamp">DONE</span>':''}</${tag}>`}).join('')+`<div class="bar" style="--w:${r.done.filter(Boolean).length*100/N}%"><i></i></div><p class="center mono">${allDone(r)?`all ${N} done ✨`:r.done.filter(Boolean).length+' of '+N+' done'}</p>`;
+  h+=r.t.map((c,i)=>{const g=gget(c.g),gi_=Math.max(0,gidx(c.g)),name=g?g.name:'goal',done=r.done[i],msg=DONEMSG[(dayNum(day)+i)%DONEMSG.length];return`<div class="card live g${gi_%5} b${(gi_+1)%5} ${done?'done':''}"><span class="mk-wrap">${mkIcon((S.prefs||{}).icon||'moon',done)}</span><span class="mono">${esc(name)} · ${c.min} min${c.e?' · easy':''}</span><span class="main">${esc(c.q)}</span>${c.f?`<span class="sub">${esc(c.f)}</span>`:''}${open?`<button class="doneb" data-card="${i}" aria-pressed="${done}">${done?'✓ '+msg+' (tap to undo)':'○ Mark as done'}</button>`:`<span class="mono">${done?'✓ done':'not done'}</span>`}</div>`}).join('')+`<div class="bar" style="--w:${r.done.filter(Boolean).length*100/N}%"><i></i></div><p class="center mono">${allDone(r)?`all ${N} done ✨`:r.done.filter(Boolean).length+' of '+N+' done'}</p>`;
   if(day>t)h+='<p class="center sub">a preview. it may change.</p>';else if(!open)h+='<p class="center sub">this day is closed.</p>';
   if(day>=S.start){const mp=missingPlan(day);if(mp.length)h+=`<p class="center mono">no plan for ${mname(mk(day))} yet</p><div class="nudge">${mp.map(g=>`<button class="btn" data-goal="${g.id}">plan ${esc(g.name)}</button>`).join('')}</div>`}
  }
  h+=streakIcon(st)+`<div class="dots" aria-hidden="true">${Array.from({length:14},(_,i)=>{const x=S.days[add(t,i-13)];return`<i class="dot g${i%5} ${allDone(x)?'f':''}">${mkIcon((S.prefs||{}).icon||'moon',allDone(x))}</i>`}).join('')}</div><p class="center mono">streak: ${st} day${st==1?'':'s'}</p>`;
- if(S.setup>=3&&t>=S.start)h+=`<p class="center"><button class="btn" data-view="journal">${S.journal[t]?"today's questions answered ✓":"answer today's questions"}</button></p>`;
+ if(S.setup>=3&&t>=S.start)h+=`<p class="center"><button class="btn" data-view="journal">${S.journal[t]?"today's questions answered ✓":"write today's journal"}</button></p>`;
  if(day!=t)h+=`<p class="center"><button class="btn" data-day="${t}">back to today</button></p>`;
  return h
 }
@@ -584,13 +587,13 @@ function goalView(){
  const gs=named();
  let h=(S.setup==2?`<div class="banner">${steps(2)}<p class="sub">step 3. fill in the current month below, then save it. that is all you need to start.</p></div>`:'')+`<h1 class="title script g${Math.max(0,gidx(g.id))%5}">${esc(g.name)}</h1><p class="center mono">month ${x} of ${n} · by ${mname(g.dl)}</p>`;
  if(gs.length>1)h+=`<div class="chips" style="justify-content:center">${gs.map(o=>`<button class="chip ${o.id==g.id?'on':''}" data-goal="${o.id}">${esc(o.name)}</button>`).join('')}</div>`;
- h+=`<p class="center sub">for each month, write what will be done by the end of it, describe how you will do it, and say how many minutes a day you will give it. your daily cards and questions are built from your own words.</p>`;
+ h+=`<p class="center sub">for each month, write what will be done by the end of it, describe how you will do it, and say how many minutes a day you will give it. your daily tasks and journal questions are built from your own words.</p>`;
  for(let i=0;i<n;i++){
   const m=im(mi(a0)+i),mo=g.months[m]||{ms:'',how:'',min:30},past=m<cur,prev=g.months[im(mi(m)-1)];
   const doneDays=Object.keys(S.days).filter(k=>mk(k)==m&&did(S.days[k],g.id)).length;
   h+=`<details class="mrow ${m==cur?'cur':''}" ${m==cur||m==openMonth?'open':''}><summary><span class="mo">${mname(m)}</span><span class="sub">${esc(clip(mo.ms,70))||(past?'no plan written':'tap to plan this month')}</span></summary>`;
   h+=past?`${mo.how?`<p class="sub">${esc(mo.how)}</p>`:''}<p class="mono">${mo.min||30} min a day · done on ${doneDays} day${doneDays==1?'':'s'}</p>`
-   :`<form class="cmf" data-g="${g.id}" data-m="${m}"><label class="mono" for="ms${m}">by the end of this month, what will be done?</label><input id="ms${m}" name="ms" value="${esc(mo.ms||'')}" maxlength="120" placeholder="for example: finish the first three chapters"><label class="mono" for="how${m}">how will you do it?</label><textarea id="how${m}" name="how" rows="4" maxlength="600" placeholder="describe your plan in your own words">${esc(mo.how||'')}</textarea><div class="mini"><label class="mono" for="min${m}">minutes a day</label><input id="min${m}" name="min" type="number" min="5" max="600" step="5" value="${esc(mo.min||30)}"></div><p class="mono">your daily question is built from this description. if you skip a goal 3 times in a week, it shrinks to a 5-minute version until you are back on track.</p><p><button class="btn">save this month</button>${!(mo.how||mo.ms)&&prev&&(prev.how||prev.ms)?` <button type="button" class="pill" data-copy="${g.id}|${m}">copy last month</button>`:''}${m==justSaved?' <span class="sub">saved.</span>':''}</p></form>`;
+   :`<form class="cmf" data-g="${g.id}" data-m="${m}"><label class="mono" for="ms${m}">by the end of this month, what will be done?</label><input id="ms${m}" name="ms" value="${esc(mo.ms||'')}" maxlength="120" placeholder="for example: finish the first three chapters"><label class="mono" for="how${m}">how will you do it?</label><textarea id="how${m}" name="how" rows="4" maxlength="600" placeholder="describe your plan in your own words">${esc(mo.how||'')}</textarea><div class="mini"><label class="mono" for="min${m}">minutes a day</label><input id="min${m}" name="min" type="number" min="5" max="600" step="5" value="${esc(mo.min||30)}"></div><p class="mono">your daily task focus and your journal questions are built from this description. if you skip a goal 3 times in a week, it shrinks to a 5-minute version until you are back on track.</p><p><button class="btn">save this month</button>${!(mo.how||mo.ms)&&prev&&(prev.how||prev.ms)?` <button type="button" class="pill" data-copy="${g.id}|${m}">copy last month</button>`:''}${m==justSaved?' <span class="sub">saved.</span>':''}</p></form>`;
   h+='</details>'
  }
  return h
@@ -652,7 +655,7 @@ document.addEventListener('click',e=>{
  if(q.add){collectEdit();if(S.goals.length<MAXG)S.goals.push(newGoal());armed='';return render()}
  if(q.rm){collectEdit();const id=+q.rm;if(armed!==id){armed=id;return render()}armed='';const g=gget(id);log(`goal removed: "${g.name||'blank'}"`);S.goals=S.goals.filter(x=>x.id!=id);repickToday();save();return render()}
  if(q.copy){const[id,m]=q.copy.split('|'),g=gget(+id),p=g.months[im(mi(m)-1)];if(p)g.months[m]=Object.assign({},p);openMonth=m;save();return render()}
- if(q.card!=null){const stale=roll();if(stale&&day==now){day=now=key(new Date());return render()}const r=S.days[day],i=+q.card;if(!r||day<add(key(new Date()),-1))return render();r.done[i]=!r.done[i];if(r.done[i])burst(e.clientX||innerWidth/2,e.clientY||innerHeight/2,allDone(r)?44:16);const g=gget(r.t[i].g);log(`${r.done[i]?'checked':'unchecked'} (${dname(day)}): ${g?g.name:'goal'}`);save();render();if(r.done[i]){$(`[data-card="${i}"]`)?.classList.add('pop');if(allDone(r))confetti()}return}
+ if(q.card!=null){const stale=roll();if(stale&&day==now){day=now=key(new Date());return render()}const r=S.days[day],i=+q.card;if(!r||day<add(key(new Date()),-1))return render();r.done[i]=!r.done[i];if(r.done[i])burst(e.clientX||innerWidth/2,e.clientY||innerHeight/2,allDone(r)?44:16);const g=gget(r.t[i].g);log(`${r.done[i]?'checked':'unchecked'} (${dname(day)}): ${g?g.name:'goal'}`);save();render();if(r.done[i]){$(`[data-card="${i}"]`)?.closest('.card')?.classList.add('pop');if(allDone(r))confetti()}return}
  else if(q.day)day=q.day;
  else if(q.goal!=null){gi=+q.goal;view='goal';scrollTo(0,0)}
  else if(q.view){view=q.view;if(view=='today')day=key(new Date())}
