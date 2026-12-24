@@ -225,6 +225,8 @@ div.card.live{opacity:1}
 .card.done .doneb{border-style:solid;border-color:var(--ox);color:var(--ox);opacity:1}
 .card.done .main{opacity:.6}
 .card .stamp{display:none}
+.diary{width:100%;min-height:300px;resize:vertical;line-height:1.7;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent);font:inherit;font-size:18px;text-transform:none;white-space:pre-wrap}
+.entry .pill{margin-top:6px}
 </style>
 </head>
 <body>
@@ -547,7 +549,7 @@ function cover(){
  }
  if(gs.length){
   h+=`<div class="grid">${spans(gs.length).map((sp,i)=>photo(gs[i],i,sp)).join('')}</div><ol class="list">${gs.map((g,i)=>`<li class="g${i%5}"><span class="n">${i+1}</span><span class="nm"><span class="script">${esc(g.name)}</span><span class="mono">by ${mname(g.dl)}</span></span><button class="pill" data-goal="${g.id}">plan</button></li>`).join('')}</ol>`;
-  if(S.setup>=3)h+=`<div class="panel"><h3>how this works</h3><ol class="how">${['every day you get one task for each goal, with a focus taken from your own plan and the minutes you chose.','do the work, then tap mark as done on the task. finish every task to grow your streak.','plan one month at a time: open a goal, write what will be done by month-end, how you will do it, and your daily minutes.','the journal asks you a few questions each evening, one for each goal, to keep a record. tap any photo to add or change it. make the manager yours in the me tab.'].map((x,i)=>`<li><span class="bn">${i+1}</span><span>${x}</span></li>`).join('')}</ol></div>`
+  if(S.setup>=3)h+=`<div class="panel"><h3>how this works</h3><ol class="how">${['every day you get one task for each goal, with a focus taken from your own plan and the minutes you chose.','do the work, then tap mark as done on the task. finish every task to grow your streak.','plan one month at a time: open a goal, write what will be done by month-end, how you will do it, and your daily minutes.','the journal is your own diary: write anything, plan your hours, jot down your thoughts, one page for every day. tap any photo to add or change it. make the manager yours in the me tab.'].map((x,i)=>`<li><span class="bn">${i+1}</span><span>${x}</span></li>`).join('')}</ol></div>`
  }else if(S.setup>=1)h+=`<p class="center"><button class="btn" data-view="edit">add your first goal</button></p>`;
  return h
 }
@@ -570,7 +572,7 @@ function today(){
   if(day>=S.start){const mp=missingPlan(day);if(mp.length)h+=`<p class="center mono">no plan for ${mname(mk(day))} yet</p><div class="nudge">${mp.map(g=>`<button class="btn" data-goal="${g.id}">plan ${esc(g.name)}</button>`).join('')}</div>`}
  }
  h+=streakIcon(st)+`<div class="dots" aria-hidden="true">${Array.from({length:14},(_,i)=>{const x=S.days[add(t,i-13)];return`<i class="dot g${i%5} ${allDone(x)?'f':''}">${mkIcon((S.prefs||{}).icon||'moon',allDone(x))}</i>`}).join('')}</div><p class="center mono">streak: ${st} day${st==1?'':'s'}</p>`;
- if(S.setup>=3&&t>=S.start)h+=`<p class="center"><button class="btn" data-view="journal">${S.journal[t]?"today's questions answered ✓":"write today's journal"}</button></p>`;
+ if(S.setup>=3&&t>=S.start)h+=`<p class="center"><button class="btn" data-view="journal">${S.journal[t]?"my journal ✓":"open my journal"}</button></p>`;
  if(day!=t)h+=`<p class="center"><button class="btn" data-day="${t}">back to today</button></p>`;
  return h
 }
@@ -587,13 +589,13 @@ function goalView(){
  const gs=named();
  let h=(S.setup==2?`<div class="banner">${steps(2)}<p class="sub">step 3. fill in the current month below, then save it. that is all you need to start.</p></div>`:'')+`<h1 class="title script g${Math.max(0,gidx(g.id))%5}">${esc(g.name)}</h1><p class="center mono">month ${x} of ${n} · by ${mname(g.dl)}</p>`;
  if(gs.length>1)h+=`<div class="chips" style="justify-content:center">${gs.map(o=>`<button class="chip ${o.id==g.id?'on':''}" data-goal="${o.id}">${esc(o.name)}</button>`).join('')}</div>`;
- h+=`<p class="center sub">for each month, write what will be done by the end of it, describe how you will do it, and say how many minutes a day you will give it. your daily tasks and journal questions are built from your own words.</p>`;
+ h+=`<p class="center sub">for each month, write what will be done by the end of it, describe how you will do it, and say how many minutes a day you will give it. your daily tasks are built from your own words.</p>`;
  for(let i=0;i<n;i++){
   const m=im(mi(a0)+i),mo=g.months[m]||{ms:'',how:'',min:30},past=m<cur,prev=g.months[im(mi(m)-1)];
   const doneDays=Object.keys(S.days).filter(k=>mk(k)==m&&did(S.days[k],g.id)).length;
   h+=`<details class="mrow ${m==cur?'cur':''}" ${m==cur||m==openMonth?'open':''}><summary><span class="mo">${mname(m)}</span><span class="sub">${esc(clip(mo.ms,70))||(past?'no plan written':'tap to plan this month')}</span></summary>`;
   h+=past?`${mo.how?`<p class="sub">${esc(mo.how)}</p>`:''}<p class="mono">${mo.min||30} min a day · done on ${doneDays} day${doneDays==1?'':'s'}</p>`
-   :`<form class="cmf" data-g="${g.id}" data-m="${m}"><label class="mono" for="ms${m}">by the end of this month, what will be done?</label><input id="ms${m}" name="ms" value="${esc(mo.ms||'')}" maxlength="120" placeholder="for example: finish the first three chapters"><label class="mono" for="how${m}">how will you do it?</label><textarea id="how${m}" name="how" rows="4" maxlength="600" placeholder="describe your plan in your own words">${esc(mo.how||'')}</textarea><div class="mini"><label class="mono" for="min${m}">minutes a day</label><input id="min${m}" name="min" type="number" min="5" max="600" step="5" value="${esc(mo.min||30)}"></div><p class="mono">your daily task focus and your journal questions are built from this description. if you skip a goal 3 times in a week, it shrinks to a 5-minute version until you are back on track.</p><p><button class="btn">save this month</button>${!(mo.how||mo.ms)&&prev&&(prev.how||prev.ms)?` <button type="button" class="pill" data-copy="${g.id}|${m}">copy last month</button>`:''}${m==justSaved?' <span class="sub">saved.</span>':''}</p></form>`;
+   :`<form class="cmf" data-g="${g.id}" data-m="${m}"><label class="mono" for="ms${m}">by the end of this month, what will be done?</label><input id="ms${m}" name="ms" value="${esc(mo.ms||'')}" maxlength="120" placeholder="for example: finish the first three chapters"><label class="mono" for="how${m}">how will you do it?</label><textarea id="how${m}" name="how" rows="4" maxlength="600" placeholder="describe your plan in your own words">${esc(mo.how||'')}</textarea><div class="mini"><label class="mono" for="min${m}">minutes a day</label><input id="min${m}" name="min" type="number" min="5" max="600" step="5" value="${esc(mo.min||30)}"></div><p class="mono">your daily task focus is taken from this description. if you skip a goal 3 times in a week, it shrinks to a 5-minute version until you are back on track.</p><p><button class="btn">save this month</button>${!(mo.how||mo.ms)&&prev&&(prev.how||prev.ms)?` <button type="button" class="pill" data-copy="${g.id}|${m}">copy last month</button>`:''}${m==justSaved?' <span class="sub">saved.</span>':''}</p></form>`;
   h+='</details>'
  }
  return h
@@ -612,13 +614,18 @@ function edit(){
  const sm=mi(mk(S.start));
  return(S.setup==1?`<div class="banner">${steps(1)}<p class="sub">step 2. add your goals. you can add as many as you like.</p></div>`:'')+`<h2>my goals</h2><p class="center sub">write each goal the way you would say it. you can change or remove them any time.</p><form id="ed">${S.goals.map((g,i)=>{const opts=Array.from({length:36},(_,k)=>im(sm+k));if(!opts.includes(g.dl))opts.push(g.dl);opts.sort();return`<div class="field gedit"><label class="mono" for="n${g.id}">goal ${i+1}</label><input id="n${g.id}" value="${esc(g.name)}" maxlength="60" placeholder="name your goal"><label class="mono" for="d${g.id}">i want to reach it by</label><select id="d${g.id}">${opts.map(m=>`<option value="${m}" ${m==g.dl?'selected':''}>${mname(m)}</option>`).join('')}</select><div class="grow"><button type="button" class="thumb" data-photo="${g.id}" aria-label="photo">${g.ph?`<img src="${esc(g.ph)}" alt="">`:'+ photo'}</button><button type="button" class="pill" data-rm="${g.id}">${armed==g.id?'tap again to remove':'remove goal'}</button></div></div>`}).join('')}${S.goals.length<MAXG?'<p class="center"><button type="button" class="btn" data-add="1">+ add another goal</button></p>':''}<p class="center"><button class="btn">${S.setup==1?'save and plan a month':'save goals'}</button> <span id="ok" class="sub"></span></p></form>`
 }
-function journalQs(t){return activeGoals(t).map(a=>({g:a.goal.id,q:reflectQ(a,t)}))}
+let jd=key(new Date());
+const jtext=e=>!e?'':e.text!=null?e.text:(e.q||[]).map((q,i)=>q+'\n'+(e.a[i]||'')).join('\n\n');
+function saveJournal(){
+ const ta=$('#jt');if(!ta)return;const d=ta.dataset.date,v=ta.value.replace(/\s+$/,'');
+ if(v)S.journal[d]={text:v.slice(0,20000),ts:Date.now()};else delete S.journal[d];
+ delete draft['j'+d];save();const s=$('#jsaved');if(s)s.textContent=v?'saved '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'';
+}
 function journal(){
- const t=key(new Date()),e=S.journal[t];
- if(t<S.start)return`<h2>journal</h2><p class="center sub">your journal opens on ${dfull(S.start)}.</p>`;
- const qs=journalQs(t);
- const body=qs.length?`<form id="jf" data-date="${t}">${qs.map((x,i)=>`<div class="field"><label for="a${i}">${esc(x.q)}</label><textarea id="a${i}" data-draft="${t+x.g}" rows="3" maxlength="600" required>${esc(draft[t+x.g]??(e&&e.q[i]==x.q?e.a[i]:''))}</textarea></div>`).join('')}<p class="center"><button class="btn">${e?'update':'save'} my answers</button></p></form>`:`<p class="center sub">plan this month for at least one goal and your evening questions will appear here, one for each goal.</p>`;
- return`<h2><span class="script">today's</span> questions</h2><p class="center mono">${dname(t)}${e?' · answered':''}</p>${body}<h2>my record</h2>`+(Object.keys(S.journal).sort().reverse().map(k=>`<div class="entry"><div class="mono">${dname(k)} ${k.slice(0,4)}</div>${S.journal[k].q.map((q,i)=>`<div class="sub">${esc(q)}</div><div class="ans">${esc(S.journal[k].a[i])}</div>`).join('')}</div>`).join('')||'<p class="center sub">your answers will collect here.</p>')
+ const t=key(new Date()),e=S.journal[jd],val=draft['j'+jd]??jtext(e),d=date(jd);
+ const side=n=>{const k=add(jd,n),x=date(k);return`<button data-jd="${k}" aria-label="${dname(k)}"><span class="mo">${x.getDate()}</span><br><span class="mono">${WD[x.getDay()].slice(0,3)}</span></button>`};
+ const keys=Object.keys(S.journal).sort().reverse();
+ return`<h2><span class="script">my</span> journal</h2><p class="center sub">your own space. write anything you like: thoughts, feelings, a schedule, a to-do list, what you plan to do hour by hour.</p><div class="days">${side(-1)}<div><div class="big">${d.getDate()}</div><div class="mono">${WD[d.getDay()]}<br>${mname(mk(jd))}${jd==t?' · today':''}</div></div>${side(1)}</div><form id="jf"><textarea id="jt" class="diary" data-date="${jd}" rows="16" maxlength="20000" placeholder="start writing…" aria-label="journal for ${dname(jd)}">${esc(val)}</textarea><p class="center"><button type="button" class="pill" data-ts="1">+ time stamp</button> <button class="btn">save</button> <span id="jsaved" class="sub">${e?'saved':''}</span></p></form><p class="center mono">it saves by itself when you leave the box.</p>${jd!=t?`<p class="center"><button class="btn" data-jd="${t}">back to today</button></p>`:''}<h2>my pages</h2>`+(keys.map(k=>`<div class="entry"><div class="mono">${dname(k)} ${k.slice(0,4)}</div><div class="ans">${esc(clip(jtext(S.journal[k]).replace(/\s+/g,' '),150))}</div><button class="pill" data-jd="${k}">open</button></div>`).join('')||'<p class="center sub">your pages will collect here.</p>')
 }
 function confetti(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;for(let i=0;i<80;i++){const b=document.createElement('i');b.className='bit';b.style.cssText=`left:${Math.random()*100}vw;background:var(--g${i%5});--x:${Math.random()*160-80}px;animation-delay:${Math.random()*.5}s`;document.body.append(b);setTimeout(()=>b.remove(),2900)}}
 function burst(x,y,n){for(let i=0;i<n;i++){const s=document.createElement('i'),a=Math.random()*6.28,r=40+Math.random()*110;s.className='spark';s.style.cssText=`left:${x}px;top:${y}px;--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r}px`;document.body.append(s);setTimeout(()=>s.remove(),950)}}
@@ -648,6 +655,7 @@ function collectEdit(){S.goals.forEach(g=>{const n=$('#n'+g.id),d=$('#d'+g.id);i
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.closest('#sheet'))return;const q=b.dataset;
  if(cloud=='wait'&&(q.card!=null||q.photo!=null))return;
+ if(q.ts){const ta=$('#jt');if(ta){const n=new Date(),s='['+pad(n.getHours())+':'+pad(n.getMinutes())+'] ',p=ta.selectionStart||ta.value.length,pre=ta.value.slice(0,p),nl=pre&&!pre.endsWith('\n')?'\n':'';ta.value=pre+nl+s+ta.value.slice(ta.selectionEnd||p);const c=(pre+nl+s).length;ta.focus();ta.setSelectionRange(c,c);draft['j'+ta.dataset.date]=ta.value}return}
  if(q.sd){const t=key(new Date());$('#ps').value=q.sd=='today'?t:q.sd=='tomorrow'?add(t,1):q.sd;return}
  if(q.theme||q.font||q.icon){if(q.theme)S.prefs.theme=q.theme;if(q.font)S.prefs.font=q.font;if(q.icon)S.prefs.icon=q.icon;save();return render()}
  if(b.id=='moon'){const x=b.getBoundingClientRect();return burst(x.x+43,x.y+43,18)}
@@ -656,18 +664,20 @@ document.addEventListener('click',e=>{
  if(q.rm){collectEdit();const id=+q.rm;if(armed!==id){armed=id;return render()}armed='';const g=gget(id);log(`goal removed: "${g.name||'blank'}"`);S.goals=S.goals.filter(x=>x.id!=id);repickToday();save();return render()}
  if(q.copy){const[id,m]=q.copy.split('|'),g=gget(+id),p=g.months[im(mi(m)-1)];if(p)g.months[m]=Object.assign({},p);openMonth=m;save();return render()}
  if(q.card!=null){const stale=roll();if(stale&&day==now){day=now=key(new Date());return render()}const r=S.days[day],i=+q.card;if(!r||day<add(key(new Date()),-1))return render();r.done[i]=!r.done[i];if(r.done[i])burst(e.clientX||innerWidth/2,e.clientY||innerHeight/2,allDone(r)?44:16);const g=gget(r.t[i].g);log(`${r.done[i]?'checked':'unchecked'} (${dname(day)}): ${g?g.name:'goal'}`);save();render();if(r.done[i]){$(`[data-card="${i}"]`)?.closest('.card')?.classList.add('pop');if(allDone(r))confetti()}return}
+ else if(q.jd){saveJournal();jd=q.jd;scrollTo(0,0)}
  else if(q.day)day=q.day;
  else if(q.goal!=null){gi=+q.goal;view='goal';scrollTo(0,0)}
- else if(q.view){view=q.view;if(view=='today')day=key(new Date())}
+ else if(q.view){if(view=='journal')saveJournal();view=q.view;if(view=='today')day=key(new Date());if(view=='journal')jd=key(new Date())}
  else return;
  render()
 });
-document.addEventListener('input',e=>{const k=e.target.dataset.draft;if(k)draft[k]=e.target.value});
+document.addEventListener('input',e=>{const k=e.target.dataset.draft;if(k)draft[k]=e.target.value;if(e.target.id=='jt')draft['j'+e.target.dataset.date]=e.target.value});
+document.addEventListener('change',e=>{if(e.target.id=='jt')saveJournal()});
 function warn(f,t){let p=f.querySelector('.warn');if(!p){p=document.createElement('p');p.className='warn sub center';f.append(p)}p.textContent=t}
 document.addEventListener('submit',e=>{
  e.preventDefault();if(cloud=='wait')return;
  const f=e.target;
- if(f.id=='jf'){const d=f.dataset.date,qs=journalQs(d),a=qs.map((x,i)=>$('#a'+i).value.trim());if(a.some(x=>!x))return warn(f,'answer each one, even in a few words.');S.journal[d]={q:qs.map(x=>x.q),a};qs.forEach(x=>delete draft[d+x.g]);log(`answered the evening questions for ${dname(d)}`);save();return render()}
+ if(f.id=='jf'){saveJournal();return}
  if(f.id=='pf'){
   const name=$('#pn').value.trim().slice(0,40),a=parseInt($('#pa').value,10),ns=$('#ps').value;
   S.profile={name,age:a>0&&a<121?String(a):''};
