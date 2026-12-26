@@ -349,7 +349,7 @@ try{const q=JSON.parse(localStorage.getItem('vb-prefs')||'null');if(q){applyThem
 /* ---------- state ---------- */
 function newGoal(){return{id:S.nid++,name:'',dl:defDl(),ph:'',months:{},ad:{easy:false,since:''}}}
 function defDl(){const sm=mi(mk((S&&S.start)||DEFSTART));return mi('2027-12')>=sm?'2027-12':im(sm+11)}
-function blankState(){return{v:2,nid:1,setup:0,profile:{name:'',age:''},prefs:{theme:'moonlit',font:'classic',icon:'moon'},start:DEFSTART,goals:[],days:{},log:[],journal:{},last:'',fl:''}}
+function blankState(){return{v:2,nid:1,setup:0,profile:{name:'',age:''},prefs:{theme:'moonlit',font:'classic',icon:'moon'},start:DEFSTART,breaks:[],goals:[],days:{},log:[],journal:{},last:'',fl:''}}
 S=blankState();
 const gget=id=>S.goals.find(g=>g.id==id);
 const gidx=id=>S.goals.filter(g=>g.name).findIndex(g=>g.id==id);
@@ -377,7 +377,7 @@ function status(){
 }
 function toDocs(){
  const o={},put=(k,v)=>o[k]=JSON.stringify(v),days={},logs={},gs=named();
- put('meta',{v:2,nid:S.nid,setup:S.setup,profile:S.profile,prefs:S.prefs,start:S.start,last:S.last,fl:S.fl,goals:gs.map(g=>({id:g.id,name:g.name,dl:g.dl,months:g.months,ad:g.ad}))});
+ put('meta',{v:2,nid:S.nid,setup:S.setup,profile:S.profile,prefs:S.prefs,start:S.start,breaks:S.breaks||[],last:S.last,fl:S.fl,goals:gs.map(g=>({id:g.id,name:g.name,dl:g.dl,months:g.months,ad:g.ad}))});
  Object.keys(S.days).sort().forEach(k=>(days[mk(k)]=days[mk(k)]||{})[k]=S.days[k]);
  S.log.forEach(e=>{const m=mk(key(new Date(e.ts)));(logs[m]=logs[m]||[]).push(e)});
  for(const m in days)put('days-'+m,days[m]);
@@ -476,12 +476,13 @@ function reflectQ(a,d){
  ].filter(Boolean);
  return T[(dayNum(d)+a.goal.id*2)%T.length]
 }
-function cardsFor(d){return activeGoals(d).map(a=>{const e=!!a.goal.ad.easy,t=askQ(a,d,e);return{g:a.goal.id,q:t.q,f:t.f,min:e?5:a.min,e}})}
+function isOff(d){return(S.breaks||[]).some(b=>d>=b.s&&d<=add(b.s,b.n-1))}
+function cardsFor(d){if(isOff(d))return[];return activeGoals(d).map(a=>{const e=!!a.goal.ad.easy,t=askQ(a,d,e);return{g:a.goal.id,q:t.q,f:t.f,min:e?5:a.min,e}})}
 const preview=d=>{const c=cardsFor(d);return c.length?{t:c,done:c.map(()=>false)}:null};
 const has=(r,g)=>r.t.some(c=>c.g==g),did=(r,g)=>r.t.some((c,i)=>c.g==g&&r.done[i]);
 const before=d=>Object.keys(S.days).filter(k=>k<d).sort();
 const allDone=r=>!!r&&r.t.length>0&&r.done.every(Boolean);
-function streakTo(d){let n=0;while(allDone(S.days[d])){n++;d=add(d,-1)}return n}
+function streakTo(d){let n=0,g=0;while(g++<2000){if(isOff(d)){d=add(d,-1);continue}if(!allDone(S.days[d]))break;n++;d=add(d,-1)}return n}
 const maxDay=()=>Object.keys(S.days).sort().pop()||'';
 function adapt(d){
  S.goals.forEach(g=>{const a=g.ad,keys=before(d).filter(k=>k>=a.since&&has(S.days[k],g.id));
@@ -520,6 +521,7 @@ function applyStart(ns){
 }
 function cheer(t,r,st){
  const y=add(t,-1),yr=S.days[y],lb=before(t).pop();
+ if(isOff(y)&&r&&!r.done.some(Boolean))return 'welcome back. your rest days are over. take today gently and do one task at a time.';
  if(r&&allDone(r))return 'all done for today. you showed up for yourself, and that is exactly how a year gets built.';
  if(r&&!r.done.some(Boolean)){
   if(yr&&!allDone(yr))return 'yesterday slipped by, and that is okay. missing a day does not erase your effort. today is a fresh page, so start with just one card.';
@@ -530,6 +532,29 @@ function cheer(t,r,st){
 }
 const missingPlan=d=>S.goals.filter(g=>g.name&&mk(d)<=g.dl&&!(g.months[mk(d)]&&(g.months[mk(d)].how||g.months[mk(d)].ms)));
 
+let pbMsg='',pbArm=false;
+function startBreak(s){
+ S.breaks=S.breaks||[];const e=add(s,3);
+ if(S.breaks.some(b=>s<=add(b.s,b.n-1)&&e>=b.s)){pbMsg='those days overlap days off you already set.';return false}
+ pbMsg='';S.breaks.push({s,n:4});S.breaks.sort((a,b)=>a.s<b.s?-1:1);
+ for(let k=s;k<=e;k=add(k,1))delete S.days[k];
+ S.last=maxDay();log(`days off: ${dname(s)} to ${dname(e)}`);
+ roll();repickToday();save();return true
+}
+function endBreak(i){
+ const b=(S.breaks||[])[i];if(!b)return;const t=key(new Date());
+ if(b.s>=t)S.breaks.splice(i,1);else{const n=Math.round((date(t)-date(b.s))/864e5);if(n>=b.n)return;b.n=n}
+ log('days off ended early');roll();repickToday();save()
+}
+function restCard(d){
+ const i=(S.breaks||[]).findIndex(b=>d>=b.s&&d<=add(b.s,b.n-1)),b=S.breaks[i],k=Math.round((date(d)-date(b.s))/864e5)+1,back=add(b.s,b.n);
+ return `<div class="cheer"><p class="sub">rest day ${k} of ${b.n}. no tasks today, nothing to do but look after yourself. your streak is safe. your daily tasks come back by themselves on ${dfull(back)}.</p></div>${d==key(new Date())?`<p class="center"><button class="pill" data-pbx="${i}">end my days off early</button></p>`:''}`
+}
+function pbPanel(){
+ if(!(S.profile&&S.profile.gender=='female'))return '';
+ const t=key(new Date()),bs=S.breaks||[];
+ return `<div class="panel"><h3>period days off</h3><p class="sub">4 days with no tasks at all. your streak stays safe, and your daily tasks come back by themselves on the fifth day.</p><label class="mono" for="pbd">first day</label><input id="pbd" type="date" value="${t}" min="${add(t,-3)}"><p><button type="button" class="btn" data-pb="form">start 4 days off</button></p>${pbMsg?`<p class="sub">${esc(pbMsg)}</p>`:''}${bs.map((b,i)=>{const e=add(b.s,b.n-1);return `<div class="entry"><span class="mono">${dname(b.s)} to ${dname(e)} ${e.slice(0,4)}</span>${e>=t?` <button type="button" class="pill" data-pbx="${i}">${b.s>=t?'cancel':'end early'}</button>`:''}</div>`}).join('')}</div>`
+}
 /* ---------- views ---------- */
 let view='cover',gi=0,day=key(new Date()),now=day,lastCover='',lastView='',openMonth='',justSaved='',armed='';
 const spans=n=>{if(n==1)return[6];if(n==2)return[3,3];const a=[3,3];let r=n-2;while(r>0){if(r>=3){a.push(2,2,2);r-=3}else if(r==2){a.push(3,3);r-=2}else{a.push(6);r-=1}}return a};
@@ -542,6 +567,7 @@ function cover(){
  let h=`<h1 class="hero2"><span class="mono">your own</span><span class="script yr2">2027</span><span class="script sm">resolution manager</span></h1>`;
  h+=`<div class="hello"><p class="sub">${nm?'hello, '+esc(nm)+'. ':''}${S.setup<3?'welcome. let us set up your year in three small steps.':'a quiet place to decide what matters and show up for it, one small day at a time.'}</p>`;
  if(S.setup>=3){h+=t<S.start?`<p class="count">your journey begins on ${dfull(S.start)}, ${Math.round((date(S.start)-date(t))/864e5)} day${Math.round((date(S.start)-date(t))/864e5)==1?'':'s'} from today.</p>`:`<p class="count">day ${Math.round((date(t)-date(S.start))/864e5)+1} of your journey${st?` · streak ${st}`:''}</p>`}
+ if(isOff(t))h+='<p class="count">resting today. your tasks return after your days off.</p>';
  h+='</div>';
  if(S.setup<3){
   const vs=['me','edit','goal'];
@@ -557,14 +583,15 @@ function today(){
  const t=key(new Date()),d=date(day),r=S.days[day]||(day>t&&day>=S.start?preview(day):null),open=day<=t&&day>=add(t,-1)&&S.days[day];
  const side=n=>{const k=add(day,n),x=date(k);return`<button data-day="${k}" aria-label="${dname(k)}"><span class="mo">${x.getDate()}</span><br><span class="mono">${WD[x.getDay()].slice(0,3)}</span></button>`};
  const N=r?r.t.length:0,nm=S.profile&&S.profile.name,st=allDone(S.days[t])?streakTo(t):streakTo(add(t,-1));
- let h=`<div class="days">${side(-1)}<div><div class="big">${d.getDate()}</div><div class="mono">${WD[d.getDay()]}<br>${mname(mk(day))}</div></div>${side(1)}</div><h2><span class="script">today's</span> ${N?(N==1?'one thing':N+' things'):'plan'}</h2>${nm?'<p class="center sub">hello, '+esc(nm)+'</p>':''}`;
+ let h=`<div class="days">${side(-1)}<div><div class="big">${d.getDate()}</div><div class="mono">${WD[d.getDay()]}<br>${mname(mk(day))}</div></div>${side(1)}</div><h2><span class="script">today's</span> ${isOff(day)?'rest day':N?(N==1?'one thing':N+' things'):'plan'}</h2>${nm?'<p class="center sub">hello, '+esc(nm)+'</p>':''}`;
  if(!r){
-  if(day==t&&t<S.start){const n=Math.round((date(S.start)-date(t))/864e5);h+=`<div class="cheer"><p class="sub">your journey begins on ${dfull(S.start)}. ${n} day${n==1?'':'s'} to go. until then, get everything ready: add your goals, plan your first month and make the manager yours.</p></div><div class="nudge"><button class="btn" data-view="edit">my goals</button><button class="btn" data-view="me">me</button></div>`}
+  if(isOff(day))h+=restCard(day);
+  else if(day==t&&t<S.start){const n=Math.round((date(S.start)-date(t))/864e5);h+=`<div class="cheer"><p class="sub">your journey begins on ${dfull(S.start)}. ${n} day${n==1?'':'s'} to go. until then, get everything ready: add your goals, plan your first month and make the manager yours.</p></div><div class="nudge"><button class="btn" data-view="edit">my goals</button><button class="btn" data-view="me">me</button></div>`}
   else if(!named().length)h+=`<div class="cheer"><p class="sub">add your goals first. then plan the month for each one and your daily cards will appear here.</p></div><p class="center"><button class="btn" data-view="edit">add my goals</button></p>`;
   else if(day<S.start)h+=`<p class="center sub">your journey begins on ${dfull(S.start)}.</p>`;
   else if(day<=t)h+=`<div class="cheer"><p class="sub">no cards for this day. plan the month for a goal and today's cards will appear.</p></div>`;
   else h+=`<p class="center sub">nothing planned for this day yet.</p>`;
-  if(day>=S.start&&named().length){const mp=missingPlan(day);if(mp.length)h+=`<p class="center mono">plan ${mname(mk(day))} for</p><div class="nudge">${mp.map(g=>`<button class="btn" data-goal="${g.id}">${esc(g.name)}</button>`).join('')}</div>`}
+  if(day>=S.start&&named().length&&!isOff(day)){const mp=missingPlan(day);if(mp.length)h+=`<p class="center mono">plan ${mname(mk(day))} for</p><div class="nudge">${mp.map(g=>`<button class="btn" data-goal="${g.id}">${esc(g.name)}</button>`).join('')}</div>`}
  }else{
   if(day==t)h+=`<div class="cheer"><p class="sub">${esc(cheer(t,r,st))}</p></div>`;
   h+=r.t.map((c,i)=>{const g=gget(c.g),gi_=Math.max(0,gidx(c.g)),name=g?g.name:'goal',done=r.done[i],msg=DONEMSG[(dayNum(day)+i)%DONEMSG.length];return`<div class="card live g${gi_%5} b${(gi_+1)%5} ${done?'done':''}"><span class="mk-wrap">${mkIcon((S.prefs||{}).icon||'moon',done)}</span><span class="mono">${esc(name)} · ${c.min} min${c.e?' · easy':''}</span><span class="main">${esc(c.q)}</span>${c.f?`<span class="sub">${esc(c.f)}</span>`:''}${open?`<button class="doneb" data-card="${i}" aria-pressed="${done}">${done?'✓ '+msg+' (tap to undo)':'○ Mark as done'}</button>`:`<span class="mono">${done?'✓ done':'not done'}</span>`}</div>`}).join('')+`<div class="bar" style="--w:${r.done.filter(Boolean).length*100/N}%"><i></i></div><p class="center mono">${allDone(r)?`all ${N} done ✨`:r.done.filter(Boolean).length+' of '+N+' done'}</p>`;
@@ -572,6 +599,7 @@ function today(){
   if(day>=S.start){const mp=missingPlan(day);if(mp.length)h+=`<p class="center mono">no plan for ${mname(mk(day))} yet</p><div class="nudge">${mp.map(g=>`<button class="btn" data-goal="${g.id}">plan ${esc(g.name)}</button>`).join('')}</div>`}
  }
  h+=streakIcon(st)+`<div class="dots" aria-hidden="true">${Array.from({length:14},(_,i)=>{const x=S.days[add(t,i-13)];return`<i class="dot g${i%5} ${allDone(x)?'f':''}">${mkIcon((S.prefs||{}).icon||'moon',allDone(x))}</i>`}).join('')}</div><p class="center mono">streak: ${st} day${st==1?'':'s'}</p>`;
+ if(S.profile&&S.profile.gender=='female'&&!isOff(t)&&day==t&&t>=S.start)h+=`<p class="center"><button class="pill" data-pb="today">${pbArm?'tap again to start 4 days off':'start my 4 days off'}</button></p>`;
  if(S.setup>=3&&t>=S.start)h+=`<p class="center"><button class="btn" data-view="journal">${S.journal[t]?"my journal ✓":"open my journal"}</button></p>`;
  if(day!=t)h+=`<p class="center"><button class="btn" data-day="${t}">back to today</button></p>`;
  return h
@@ -603,7 +631,7 @@ function goalView(){
 const logv=()=>`<h2>the log</h2>`+S.log.slice(0,300).map(e=>{const d=new Date(e.ts);return`<div class="entry"><div class="mono">${d.getDate()} ${MONTHS[d.getMonth()].slice(0,3)} ${d.getFullYear()} · ${pad(d.getHours())}:${pad(d.getMinutes())}</div>${esc(e.t)}</div>`}).join('');
 function meView(){
  const p=S.profile||{},pr=S.prefs,t=key(new Date());
- let h=(S.setup==0?`<div class="banner">${steps(0)}<p class="sub">step 1. tell me a little about you, then press save to move on.</p></div>`:'')+`<h2>about me</h2><form id="pf"><div class="field"><label class="mono" for="pn">your name</label><input id="pn" value="${esc(p.name||'')}" maxlength="40" placeholder="your name"><label class="mono" for="pa">your age</label><input id="pa" type="number" min="1" max="120" value="${esc(p.age||'')}" placeholder="your age"><label class="mono" for="ps">choose the day you want to begin</label><input id="ps" type="date" value="${esc(S.start)}" min="${S.start<t?S.start:t}"><span class="nudge" style="justify-content:flex-start"><button type="button" class="pill" data-sd="2027-01-01">1 jan 2027</button><button type="button" class="pill" data-sd="today">today</button><button type="button" class="pill" data-sd="tomorrow">tomorrow</button></span><span class="sub">choose any date, or tap a shortcut above. your daily cards begin on this day, and you can change it whenever you like.</span></div><p class="center"><button class="btn">${S.setup==0?'save and add my goals':'save'}</button> <span id="pok" class="sub"></span></p></form>`;
+ let h=(S.setup==0?`<div class="banner">${steps(0)}<p class="sub">step 1. tell me a little about you, then press save to move on.</p></div>`:'')+`<h2>about me</h2><form id="pf"><div class="field"><label class="mono" for="pn">your name</label><input id="pn" value="${esc(p.name||'')}" maxlength="40" placeholder="your name"><label class="mono" for="pa">your age</label><input id="pa" type="number" min="1" max="120" value="${esc(p.age||'')}" placeholder="your age"><label class="mono" for="pg">gender</label><select id="pg">${[['','prefer not to say'],['female','female'],['male','male']].map(o=>`<option value="${o[0]}" ${p.gender==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select><label class="mono" for="ps">choose the day you want to begin</label><input id="ps" type="date" value="${esc(S.start)}" min="${S.start<t?S.start:t}"><span class="nudge" style="justify-content:flex-start"><button type="button" class="pill" data-sd="2027-01-01">1 jan 2027</button><button type="button" class="pill" data-sd="today">today</button><button type="button" class="pill" data-sd="tomorrow">tomorrow</button></span><span class="sub">choose any date, or tap a shortcut above. your daily cards begin on this day, and you can change it whenever you like.</span></div><p class="center"><button class="btn">${S.setup==0?'save and add my goals':'save'}</button> <span id="pok" class="sub"></span></p></form>${pbPanel()}`;
  h+=`<h2>make it yours</h2><p class="center sub">your choices are saved to your account.</p><div class="gh">colour and paper</div>`;
  for(const[gk,gl]of GROUPS){h+=`<div class="gh" style="border:0;margin:10px 0 6px;padding:0;color:var(--soft)">${gl}</div><div class="chips">${THEMES.filter(x=>x.group==gk).map(x=>`<button class="chip ${pr.theme==x.id?'on':''}" data-theme="${x.id}" aria-pressed="${pr.theme==x.id}"><i style="background:${x.pat?`${x.pat},${x.paper}`:x.wash&&gk!='original'?x.wash:x.paper};${x.sz?`background-size:${x.sz.split(' ')[0]};`:''}border-color:${x.ox}"></i>${x.id}</button>`).join('')}</div>`}
  h+=`<div class="gh">icons</div><div class="chips">${Object.keys(ICONS).map(i=>`<button class="chip ${pr.icon==i?'on':''}" data-icon="${i}" aria-pressed="${pr.icon==i}">${mkIcon(i,pr.icon==i)}${i}</button>`).join('')}</div><div class="gh">fonts</div><div class="chips">${FONTS.map(f=>`<button class="chip fchip ${pr.font==f[0]?'on':''}" data-font="${f[0]}" aria-pressed="${pr.font==f[0]}"><small>${f[0]}</small><span class="fs" style="font-family:'${f[1]}',cursive">your own 2027</span><span style="font-family:'${f[2]}',serif;font-size:14px;text-transform:none">one small step today</span></button>`).join('')}</div>`;
@@ -656,6 +684,8 @@ document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.closest('#sheet'))return;const q=b.dataset;
  if(cloud=='wait'&&(q.card!=null||q.photo!=null))return;
  if(q.ts){const ta=$('#jt');if(ta){const n=new Date(),s='['+pad(n.getHours())+':'+pad(n.getMinutes())+'] ',p=ta.selectionStart||ta.value.length,pre=ta.value.slice(0,p),nl=pre&&!pre.endsWith('\n')?'\n':'';ta.value=pre+nl+s+ta.value.slice(ta.selectionEnd||p);const c=(pre+nl+s).length;ta.focus();ta.setSelectionRange(c,c);draft['j'+ta.dataset.date]=ta.value}return}
+ if(q.pb){const t=key(new Date());let s=t;if(q.pb=='form')s=($('#pbd')&&$('#pbd').value)||t;else if(!pbArm){pbArm=true;return render()}pbArm=false;startBreak(s);return render()}
+ if(q.pbx!=null){endBreak(+q.pbx);return render()}
  if(q.sd){const t=key(new Date());$('#ps').value=q.sd=='today'?t:q.sd=='tomorrow'?add(t,1):q.sd;return}
  if(q.theme||q.font||q.icon){if(q.theme)S.prefs.theme=q.theme;if(q.font)S.prefs.font=q.font;if(q.icon)S.prefs.icon=q.icon;save();return render()}
  if(b.id=='moon'){const x=b.getBoundingClientRect();return burst(x.x+43,x.y+43,18)}
@@ -680,7 +710,7 @@ document.addEventListener('submit',e=>{
  if(f.id=='jf'){saveJournal();return}
  if(f.id=='pf'){
   const name=$('#pn').value.trim().slice(0,40),a=parseInt($('#pa').value,10),ns=$('#ps').value;
-  S.profile={name,age:a>0&&a<121?String(a):''};
+  S.profile={name,age:a>0&&a<121?String(a):'',gender:$('#pg')?$('#pg').value:((S.profile&&S.profile.gender)||'')};
   if(/^\d{4}-\d{2}-\d{2}$/.test(ns)&&ns!==S.start){applyStart(ns);log(`start date set to ${dfull(ns)}`)}
   log('about me saved');
   if(S.setup==0){S.setup=1;view='edit';scrollTo(0,0)}
