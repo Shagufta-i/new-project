@@ -644,6 +644,11 @@ function edit(){
 }
 let jd=key(new Date());
 const jtext=e=>!e?'':e.text!=null?e.text:(e.q||[]).map((q,i)=>q+'\n'+(e.a[i]||'')).join('\n\n');
+function insertTs(){const ta=$('#jt');if(!ta)return;const n=new Date(),s='['+pad(n.getHours())+':'+pad(n.getMinutes())+'] ',p=ta.selectionStart==null?ta.value.length:ta.selectionStart,pre=ta.value.slice(0,p),nl=pre&&!pre.endsWith('\n')?'\n':'';ta.value=pre+nl+s+ta.value.slice(ta.selectionEnd==null?p:ta.selectionEnd);const c=(pre+nl+s).length;ta.focus();ta.setSelectionRange(c,c);draft['j'+ta.dataset.date]=ta.value}
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&!e.altKey&&e.key.toLowerCase()=='s'){e.preventDefault();const a=document.activeElement,f=a&&a.closest&&a.closest('form');if($('#jt')&&(!f||f.id=='jf')){saveJournal()}else if(f&&f.requestSubmit)f.requestSubmit();return}
+ if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()=='t'&&$('#jt')){e.preventDefault();insertTs()}
+});
 function saveJournal(){
  const ta=$('#jt');if(!ta)return;const d=ta.dataset.date,v=ta.value.replace(/\s+$/,'');
  if(v)S.journal[d]={text:v.slice(0,20000),ts:Date.now()};else delete S.journal[d];
@@ -653,7 +658,7 @@ function journal(){
  const t=key(new Date()),e=S.journal[jd],val=draft['j'+jd]??jtext(e),d=date(jd);
  const side=n=>{const k=add(jd,n),x=date(k);return`<button data-jd="${k}" aria-label="${dname(k)}"><span class="mo">${x.getDate()}</span><br><span class="mono">${WD[x.getDay()].slice(0,3)}</span></button>`};
  const keys=Object.keys(S.journal).sort().reverse();
- return`<h2><span class="script">my</span> journal</h2><p class="center sub">your own space. write anything you like: thoughts, feelings, a schedule, a to-do list, what you plan to do hour by hour.</p><div class="days">${side(-1)}<div><div class="big">${d.getDate()}</div><div class="mono">${WD[d.getDay()]}<br>${mname(mk(jd))}${jd==t?' · today':''}</div></div>${side(1)}</div><form id="jf"><textarea id="jt" class="diary" data-date="${jd}" rows="16" maxlength="20000" placeholder="start writing…" aria-label="journal for ${dname(jd)}">${esc(val)}</textarea><p class="center"><button type="button" class="pill" data-ts="1">+ time stamp</button> <button class="btn">save</button> <span id="jsaved" class="sub">${e?'saved':''}</span></p></form><p class="center mono">it saves by itself when you leave the box.</p>${jd!=t?`<p class="center"><button class="btn" data-jd="${t}">back to today</button></p>`:''}<h2>my pages</h2>`+(keys.map(k=>`<div class="entry"><div class="mono">${dname(k)} ${k.slice(0,4)}</div><div class="ans">${esc(clip(jtext(S.journal[k]).replace(/\s+/g,' '),150))}</div><button class="pill" data-jd="${k}">open</button></div>`).join('')||'<p class="center sub">your pages will collect here.</p>')
+ return`<h2><span class="script">my</span> journal</h2><p class="center sub">your own space. write anything you like: thoughts, feelings, a schedule, a to-do list, what you plan to do hour by hour.</p><div class="days">${side(-1)}<div><div class="big">${d.getDate()}</div><div class="mono">${WD[d.getDay()]}<br>${mname(mk(jd))}${jd==t?' · today':''}</div></div>${side(1)}</div><form id="jf"><textarea id="jt" class="diary" data-date="${jd}" rows="16" maxlength="20000" placeholder="start writing…" aria-label="journal for ${dname(jd)}">${esc(val)}</textarea><p class="center"><button type="button" class="pill" data-ts="1" title="Time stamp (Alt+T)" aria-keyshortcuts="Alt+T">+ time stamp</button> <button class="btn" title="Save (Ctrl+S)" aria-keyshortcuts="Control+S">save</button> <span id="jsaved" class="sub">${e?'saved':''}</span></p></form><p class="center mono">shortcuts: ctrl+s saves · alt+t adds a time stamp. it also saves by itself when you leave the box.</p>${jd!=t?`<p class="center"><button class="btn" data-jd="${t}">back to today</button></p>`:''}<h2>my pages</h2>`+(keys.map(k=>`<div class="entry"><div class="mono">${dname(k)} ${k.slice(0,4)}</div><div class="ans">${esc(clip(jtext(S.journal[k]).replace(/\s+/g,' '),150))}</div><button class="pill" data-jd="${k}">open</button></div>`).join('')||'<p class="center sub">your pages will collect here.</p>')
 }
 function confetti(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;for(let i=0;i<80;i++){const b=document.createElement('i');b.className='bit';b.style.cssText=`left:${Math.random()*100}vw;background:var(--g${i%5});--x:${Math.random()*160-80}px;animation-delay:${Math.random()*.5}s`;document.body.append(b);setTimeout(()=>b.remove(),2900)}}
 function burst(x,y,n){for(let i=0;i<n;i++){const s=document.createElement('i'),a=Math.random()*6.28,r=40+Math.random()*110;s.className='spark';s.style.cssText=`left:${x}px;top:${y}px;--x:${Math.cos(a)*r}px;--y:${Math.sin(a)*r}px`;document.body.append(s);setTimeout(()=>s.remove(),950)}}
@@ -666,6 +671,7 @@ function render(){
  const nv=view+(view=='goal'?gi:view=='today'?day:'');$('#right').classList.toggle('in',nv!==lastView);lastView=nv;
  const tab=(v,l,c='',x='')=>`<button class="${c} ${view==v?'on':''}" data-view="${v}" ${x}>${l}</button>`,n0=named()[0];
  $('#right').innerHTML=`<nav>${tab('cover','cover','cv')}${tab('today','today')}${tab('goal','plan','',n0?`data-goal="${gget(gi)&&gget(gi).name?gi:n0.id}"`:'')}${tab('journal','journal')}${tab('log','log')}${tab('edit','my goals')}${tab('me','me')}</nav>`+(view=='cover'?`<div class="cov">${cover()}</div>${matchMedia('(min-width:1000px)').matches&&S.setup>=3?today():''}`:view=='today'?today():view=='goal'?goalView():view=='log'?logv():view=='journal'?journal():view=='me'?meView():edit());
+ document.querySelectorAll('#right form button:not([type=button]):not(.pill)').forEach(b=>{if(!b.title)b.title='Save (Ctrl+S)'});
  status()
 }
 function setPhoto(id,v){if(cloud=='wait')return;const g=gget(id);if(!g)return;g.ph=v;log(`${g.name||'goal'}: photo ${v?'added':'removed'}`);save();$('#sheet').hidden=true;render()}
@@ -683,7 +689,7 @@ function collectEdit(){S.goals.forEach(g=>{const n=$('#n'+g.id),d=$('#d'+g.id);i
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||b.closest('#sheet'))return;const q=b.dataset;
  if(cloud=='wait'&&(q.card!=null||q.photo!=null))return;
- if(q.ts){const ta=$('#jt');if(ta){const n=new Date(),s='['+pad(n.getHours())+':'+pad(n.getMinutes())+'] ',p=ta.selectionStart||ta.value.length,pre=ta.value.slice(0,p),nl=pre&&!pre.endsWith('\n')?'\n':'';ta.value=pre+nl+s+ta.value.slice(ta.selectionEnd||p);const c=(pre+nl+s).length;ta.focus();ta.setSelectionRange(c,c);draft['j'+ta.dataset.date]=ta.value}return}
+ if(q.ts){insertTs();return}
  if(q.pb){const t=key(new Date());let s=t;if(q.pb=='form')s=($('#pbd')&&$('#pbd').value)||t;else if(!pbArm){pbArm=true;return render()}pbArm=false;startBreak(s);return render()}
  if(q.pbx!=null){endBreak(+q.pbx);return render()}
  if(q.sd){const t=key(new Date());$('#ps').value=q.sd=='today'?t:q.sd=='tomorrow'?add(t,1):q.sd;return}
