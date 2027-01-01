@@ -355,7 +355,53 @@ const gget=id=>S.goals.find(g=>g.id==id);
 const gidx=id=>S.goals.filter(g=>g.name).findIndex(g=>g.id==id);
 const named=()=>S.goals.filter(g=>g.name);
 const draft={};
-function save(){const u=auth.currentUser;if(u){try{store.setItem(KEY+':'+u.uid,JSON.stringify(S))}catch(e){saved=false}}push();status()}
+function validState(x){
+ return !!x&&x.v===2&&Array.isArray(x.goals)&&x.profile&&typeof x.profile==='object'&&x.days&&typeof x.days==='object'&&x.journal&&typeof x.journal==='object'&&Array.isArray(x.log);
+}
+function localBackup(uid){
+ if(!store||!uid)return;
+ try{
+  const k=KEY+':'+uid,old=store.getItem(k),next=JSON.stringify(S);
+  if(old&&old!==next)store.setItem(KEY+':backup-prev:'+uid,old);
+  store.setItem(k,next);
+ }catch(e){saved=false;problem='Browser backup storage is full. Download a backup to keep a safe copy.';}
+}
+function save(){
+ const u=auth.currentUser;
+ if(u)localBackup(u.uid);
+ push();status()
+}
+function lastDl(){let v='';try{v=store.getItem('vb-lastdl')||''}catch(e){}return v?'last downloaded backup: '+dfull(key(new Date(v)))+'. do it again after big changes.':'you have not downloaded a backup yet. please download one now.'}
+function downloadBackup(){
+ const u=auth.currentUser;if(!u)return;
+ const payload={app:'2027-resolution-manager',version:1,exportedAt:new Date().toISOString(),uid:u.uid,data:S};
+ const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
+ const url=URL.createObjectURL(blob),a=document.createElement('a');
+ a.href=url;a.download='2027-resolution-manager-backup-'+key(new Date())+'.json';
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ try{store.setItem('vb-lastdl',new Date().toISOString())}catch(e){}
+ render();
+}
+function restoreBackupFile(file){
+ const u=auth.currentUser;if(!u||!file)return;
+ const r=new FileReader();
+ r.onload=()=>{
+  try{
+   const raw=JSON.parse(String(r.result||'')),data=raw&&raw.data?raw.data:raw;
+   if(!validState(data))throw new Error('This file is not a valid Resolution Manager backup.');
+   if(!confirm('Restore this backup? Your current website data will be replaced. A local copy of the current state will be kept first.'))return;
+   localBackup(u.uid);
+   S=Object.assign(blankState(),data,{
+    profile:Object.assign(blankState().profile,data.profile||{}),
+    prefs:Object.assign(blankState().prefs,data.prefs||{}),
+    goals:data.goals,days:data.days||{},journal:data.journal||{},log:data.log||[],breaks:data.breaks||[]
+   });
+   sent={};save();render();alert('Backup restored in this browser and queued for Firebase sync. Keep this backup file somewhere safe.');
+  }catch(err){alert('Could not restore backup: '+err.message);}
+ };
+ r.onerror=()=>alert('Could not read that backup file.');
+ r.readAsText(file);
+}
 const log=t=>S.log.unshift({ts:Date.now(),t});
 
 /* ---------- firebase sync ---------- */
@@ -398,6 +444,20 @@ function fromDocs(o){
 function push(){
  if(cloud!=='on'||!col)return;
  const target=col,epoch=syncEpoch,o=toDocs();
+ // Never allow an empty/reset state to silently replace a populated account.
+ if(sent.meta){
+  try{
+   const previous=JSON.parse(sent.meta),next=JSON.parse(o.meta);
+   if((previous.goals||[]).length>0&&(next.goals||[]).length===0){
+    problem='Sync paused: this change would erase all saved goals. Your existing Firebase data was protected.';
+    status();return;
+   }
+   if((previous.setup||0)>(next.setup||0)){
+    problem='Sync paused: this change would reset your setup. Your existing Firebase data was protected.';
+    status();return;
+   }
+  }catch(e){problem='Sync paused because the saved metadata could not be verified.';status();return;}
+ }
  for(const k in o){if(sent[k]===o[k])continue;const j=o[k];sent[k]=j;pending++;
   queue=queue.then(()=>target.doc(k).set({j})).then(()=>{if(epoch===syncEpoch)problem='';},()=>{if(epoch===syncEpoch){delete sent[k];problem='a change could not sync. check your connection and reload.';}}).then(()=>{if(epoch!==syncEpoch)return;pending--;status();if(!pending&&missed){missed=false;target.get().then(receive).catch(()=>{});}});
  }
@@ -416,7 +476,9 @@ function firstView(){
  if(S.setup<3){const n=named();if(S.setup==2&&n.length){gi=n[0].id;return 'goal'}return S.setup==0?'me':'edit'}
  return location.hash=='#today'?'today':'cover'
 }
+let pushLocal=false,rebuilt=false;
 async function connectUser(user){
+ pushLocal=false;rebuilt=false;
  syncEpoch++;
  if(unsubscribe){unsubscribe();unsubscribe=null;}col=null;sent={};pending=0;missed=false;queue=Promise.resolve();
  if(!user){cloud='off';problem='';S=blankState();showSignedIn(false);lastCover='';lastView='';status();return;}
@@ -427,13 +489,51 @@ async function connectUser(user){
   const snap=await userCol.get();
   if(auth.currentUser?.uid!==uid)return;
   const o={};snap.forEach(d=>o[d.id]=d.data().j);
-  if(o.meta){S=fromDocs(o);cacheForUser(uid);sent=o;}
+  if(o.meta){
+   const remoteMeta=JSON.parse(o.meta),cachedRaw=store&&store.getItem(KEY+':'+uid);
+   let local=null;try{const x=JSON.parse(cachedRaw||'null');if(validState(x))local=x;}catch(e){}
+   if(local&&((local.goals||[]).filter(g=>g.name).length>(remoteMeta.goals||[]).length||(+local.setup||0)>(+remoteMeta.setup||0))){
+    const nl=(local.goals||[]).filter(g=>g.name).length,nr=(remoteMeta.goals||[]).length,cloudS=fromDocs(o);
+    if(confirm(`This device has a saved copy with ${nl} goals, but your online copy has ${nr}.\n\nOK = keep this device's copy and upload it.\nCancel = use the online copy.\n\nThe copy you don't pick is kept as a backup in this browser.`)){
+     try{store.setItem(KEY+':backup-prev:'+uid,JSON.stringify(cloudS))}catch(e){}
+     S=Object.assign(blankState(),local);S.goals=(local.goals||[]).map(g=>Object.assign({ph:'',months:{},ad:{easy:false,since:''}},g));sent={};pushLocal=true;
+    }else{
+     try{store.setItem(KEY+':backup-prev:'+uid,JSON.stringify(local))}catch(e){}
+     S=cloudS;cacheForUser(uid);sent=o;
+    }
+   }else{S=fromDocs(o);cacheForUser(uid);sent=o}
+  }
   else{
-   S=blankState();
-   const initial=toDocs();sent={};for(const k in initial){sent[k]=initial[k];await userCol.doc(k).set({j:initial[k]});if(auth.currentUser?.uid!==uid)return;}
+   const cached=store&&store.getItem(KEY+':'+uid);
+   const previous=store&&store.getItem(KEY+':backup-prev:'+uid);
+   const candidates=[];
+   for(const candidate of [cached,previous]){
+    if(!candidate)continue;
+    try{const parsed=JSON.parse(candidate);if(validState(parsed))candidates.push(parsed);}catch(e){}
+   }
+   const score=x=>(x.goals||[]).filter(g=>g.name).length*100+(x.setup||0)*20+Object.keys(x.journal||{}).length*3+(x.log||[]).length+Object.keys(x.days||{}).length;
+   candidates.sort((a,b)=>score(b)-score(a));
+   const recovered=candidates[0]||null;
+   S=recovered?Object.assign(blankState(),recovered):blankState();
+   if(!snap.empty){
+    for(const k of Object.keys(o).sort()){let v;try{v=JSON.parse(o[k])}catch(e){continue}
+     if(k.startsWith('days-'))S.days=Object.assign({},v,S.days);else if(k.startsWith('journal-'))S.journal=Object.assign({},v,S.journal);
+     else if(k.startsWith('log-')){const have=new Set(S.log.map(x=>x.ts));S.log=S.log.concat((v||[]).filter(x=>!have.has(x.ts)))}
+     else if(k.startsWith('photo-')){const g=S.goals.find(x=>x.id==k.slice(6));if(g&&!g.ph)g.ph=v}}
+    S.log.sort((a,b)=>b.ts-a.ts);rebuilt=true
+   }
+   const initial=toDocs();sent={};
+   for(const k in initial){
+    await userCol.doc(k).set({j:initial[k]});
+    sent[k]=initial[k];
+    if(auth.currentUser?.uid!==uid)return;
+   }
+   localBackup(uid);
   }
   if(auth.currentUser?.uid!==uid)return;
   cloud='on';showSignedIn(true);view=firstView();roll();render();
+  if(pushLocal){sent={};push();pushLocal=false}
+  if(rebuilt){rebuilt=false;setTimeout(()=>alert('Your settings document was missing, so I rebuilt your account from the days, journal and photos that were still saved. Please check your goals, and download a backup from the me page.'),300)}
   unsubscribe=userCol.onSnapshot(receive,err=>{problem='sync error: '+err.message;cloud='off';status();});
  }catch(err){if(auth.currentUser?.uid!==uid)return;cloud='off';problem='Firebase connection failed: '+err.message;showSignedIn(false);status();}
 }
@@ -632,6 +732,7 @@ const logv=()=>`<h2>the log</h2>`+S.log.slice(0,300).map(e=>{const d=new Date(e.
 function meView(){
  const p=S.profile||{},pr=S.prefs,t=key(new Date());
  let h=(S.setup==0?`<div class="banner">${steps(0)}<p class="sub">step 1. tell me a little about you, then press save to move on.</p></div>`:'')+`<h2>about me</h2><form id="pf"><div class="field"><label class="mono" for="pn">your name</label><input id="pn" value="${esc(p.name||'')}" maxlength="40" placeholder="your name"><label class="mono" for="pa">your age</label><input id="pa" type="number" min="1" max="120" value="${esc(p.age||'')}" placeholder="your age"><label class="mono" for="pg">gender</label><select id="pg">${[['','prefer not to say'],['female','female'],['male','male']].map(o=>`<option value="${o[0]}" ${p.gender==o[0]?'selected':''}>${o[1]}</option>`).join('')}</select><label class="mono" for="ps">choose the day you want to begin</label><input id="ps" type="date" value="${esc(S.start)}" min="${S.start<t?S.start:t}"><span class="nudge" style="justify-content:flex-start"><button type="button" class="pill" data-sd="2027-01-01">1 jan 2027</button><button type="button" class="pill" data-sd="today">today</button><button type="button" class="pill" data-sd="tomorrow">tomorrow</button></span><span class="sub">choose any date, or tap a shortcut above. your daily cards begin on this day, and you can change it whenever you like.</span></div><p class="center"><button class="btn">${S.setup==0?'save and add my goals':'save'}</button> <span id="pok" class="sub"></span></p></form>${pbPanel()}`;
+ h+=`<div class="panel"><h3>backup &amp; recovery</h3><p class="sub">Your changes are kept in this browser and synced to Firebase. Download a separate copy regularly so you can recover even if browser storage or the database is lost.</p><p><button type="button" class="btn" id="downloadBackup">download full backup</button></p><label class="mono" for="restoreBackupInput">restore from a backup file</label><input id="restoreBackupInput" type="file" accept=".json,application/json"><p class="sub">Restoring replaces the current account data after confirmation. Keep downloaded backup files in Google Drive or on your computer.</p><p class="mono">${lastDl()}</p></div>`;
  h+=`<h2>make it yours</h2><p class="center sub">your choices are saved to your account.</p><div class="gh">colour and paper</div>`;
  for(const[gk,gl]of GROUPS){h+=`<div class="gh" style="border:0;margin:10px 0 6px;padding:0;color:var(--soft)">${gl}</div><div class="chips">${THEMES.filter(x=>x.group==gk).map(x=>`<button class="chip ${pr.theme==x.id?'on':''}" data-theme="${x.id}" aria-pressed="${pr.theme==x.id}"><i style="background:${x.pat?`${x.pat},${x.paper}`:x.wash&&gk!='original'?x.wash:x.paper};${x.sz?`background-size:${x.sz.split(' ')[0]};`:''}border-color:${x.ox}"></i>${x.id}</button>`).join('')}</div>`}
  h+=`<div class="gh">icons</div><div class="chips">${Object.keys(ICONS).map(i=>`<button class="chip ${pr.icon==i?'on':''}" data-icon="${i}" aria-pressed="${pr.icon==i}">${mkIcon(i,pr.icon==i)}${i}</button>`).join('')}</div><div class="gh">fonts</div><div class="chips">${FONTS.map(f=>`<button class="chip fchip ${pr.font==f[0]?'on':''}" data-font="${f[0]}" aria-pressed="${pr.font==f[0]}"><small>${f[0]}</small><span class="fs" style="font-family:'${f[1]}',cursive">your own 2027</span><span style="font-family:'${f[2]}',serif;font-size:14px;text-transform:none">one small step today</span></button>`).join('')}</div>`;
@@ -687,7 +788,8 @@ function sheet(id){
 }
 function collectEdit(){S.goals.forEach(g=>{const n=$('#n'+g.id),d=$('#d'+g.id);if(n)g.name=n.value.trim().slice(0,60);if(d)g.dl=d.value})}
 document.addEventListener('click',e=>{
- const b=e.target.closest('button');if(!b||b.closest('#sheet'))return;const q=b.dataset;
+ const b=e.target.closest('button');
+ if(b&&b.id==='downloadBackup'){downloadBackup();return;}if(!b||b.closest('#sheet'))return;const q=b.dataset;
  if(cloud=='wait'&&(q.card!=null||q.photo!=null))return;
  if(q.ts){insertTs();return}
  if(q.pb){const t=key(new Date());let s=t;if(q.pb=='form')s=($('#pbd')&&$('#pbd').value)||t;else if(!pbArm){pbArm=true;return render()}pbArm=false;startBreak(s);return render()}
@@ -708,7 +810,12 @@ document.addEventListener('click',e=>{
  render()
 });
 document.addEventListener('input',e=>{const k=e.target.dataset.draft;if(k)draft[k]=e.target.value;if(e.target.id=='jt')draft['j'+e.target.dataset.date]=e.target.value});
-document.addEventListener('change',e=>{if(e.target.id=='jt')saveJournal()});
+document.addEventListener('change',e=>{
+ if(e.target.id=='jt')saveJournal();
+ if(e.target.id==='restoreBackupInput'){
+  const f=e.target.files&&e.target.files[0];if(f)restoreBackupFile(f);e.target.value='';
+ }
+});
 function warn(f,t){let p=f.querySelector('.warn');if(!p){p=document.createElement('p');p.className='warn sub center';f.append(p)}p.textContent=t}
 document.addEventListener('submit',e=>{
  e.preventDefault();if(cloud=='wait')return;
