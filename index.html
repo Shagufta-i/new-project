@@ -809,7 +809,9 @@ document.addEventListener('click',e=>{
  else return;
  render()
 });
-document.addEventListener('input',e=>{const k=e.target.dataset.draft;if(k)draft[k]=e.target.value;if(e.target.id=='jt')draft['j'+e.target.dataset.date]=e.target.value});
+document.addEventListener('input',e=>{const k=e.target.dataset.draft;if(k)draft[k]=e.target.value;if(e.target.id=='jt'){draft['j'+e.target.dataset.date]=e.target.value;clearTimeout(window.jtimer);window.jtimer=setTimeout(saveJournal,1200)}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveJournal()});
+addEventListener('pagehide',()=>saveJournal());
 document.addEventListener('change',e=>{
  if(e.target.id=='jt')saveJournal();
  if(e.target.id==='restoreBackupInput'){
